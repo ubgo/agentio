@@ -119,6 +119,48 @@ func TestWindowClassAndExpiry(t *testing.T) {
 	}
 }
 
+// TestWindowKind: the zero Kind is a plan window, so windows built
+// before Kind existed stay plan windows; MaxPercent counts plan windows
+// only, so Extra usage used up (100%) never reads as a full account;
+// the kind names round-trip.
+func TestWindowKind(t *testing.T) {
+	t.Parallel()
+	if !(Window{}).Plan() || (Window{Kind: WindowExtra}).Plan() {
+		t.Error("Plan")
+	}
+	extra := Window{Label: "Extra usage", Percent: 100, Status: WindowRejected, Kind: WindowExtra}
+	for name, c := range map[string]struct {
+		ws   []Window
+		want float64
+	}{
+		"no windows":                {nil, 0},
+		"only Extra usage":          {[]Window{extra}, 0},
+		"Extra usage beside a plan": {[]Window{{Percent: 12}, extra, {Percent: 40, Kind: WindowPlan}}, 40},
+		"plan at its cap":           {[]Window{{Percent: 100}, extra}, 100},
+	} {
+		if got := (Usage{Windows: c.ws}).MaxPercent(); got != c.want {
+			t.Errorf("%s: MaxPercent %v, want %v", name, got, c.want)
+		}
+	}
+	for _, k := range WindowKindValues() {
+		b, err := k.MarshalText()
+		var back WindowKind
+		if err != nil || back.UnmarshalText(b) != nil || back != k {
+			t.Errorf("round trip %s: %v", k, err)
+		}
+		if p, ok := ParseWindowKind(k.String()); !ok || p != k {
+			t.Errorf("parse %s", k)
+		}
+	}
+	if WindowPlan.String() != "plan" || WindowExtra.String() != "extra" {
+		t.Error("wire names")
+	}
+	var k WindowKind
+	if k.UnmarshalText([]byte("overage")) == nil {
+		t.Error("unknown name accepted")
+	}
+}
+
 func TestOptJSON(t *testing.T) {
 	t.Parallel()
 	type doc struct {

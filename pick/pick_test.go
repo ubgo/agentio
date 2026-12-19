@@ -55,6 +55,23 @@ func skipNames(s []Skip) string {
 	return strings.Join(out, ",")
 }
 
+// TestMaxPercentPlanOnly: Extra usage used up (100%, rejected) neither
+// scores nor stops a candidate under the default policy; the plan
+// windows decide.
+func TestMaxPercentPlanOnly(t *testing.T) {
+	t.Parallel()
+	spent := cand("spent", nil, 30)
+	spent.Usage.Windows = append(spent.Usage.Windows, agentio.Window{Label: "Extra usage", Percent: 100, Status: agentio.WindowRejected, Kind: agentio.WindowExtra})
+	busy := cand("busy", nil, 60)
+	if s, ok, _ := (MaxPercent{}).Score(spent); !ok || s != 30 {
+		t.Fatalf("score %v %v, want 30", s, ok)
+	}
+	r, err := Best([]Candidate{busy, spent})
+	if err != nil || r.Chosen.Home.Name() != "spent" {
+		t.Fatalf("chosen %+v %v", r.Chosen, err)
+	}
+}
+
 // agx TestBest.
 func TestBest(t *testing.T) {
 	t.Parallel()

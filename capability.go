@@ -120,7 +120,17 @@ type Window struct {
 	// Binding is true when the vendor names this window as the one that
 	// limits the account now (Claude's representative-claim).
 	Binding bool
+	// Kind is what the window limits: WindowPlan (the zero value, the
+	// plan's own limit) or WindowExtra (pay-as-you-go spending beyond
+	// the plan, Claude's Extra usage). Only a plan window stops the agent
+	// when it is used up; see Plan.
+	Kind WindowKind
 }
+
+// Plan reports a plan window: one that stops the agent answering when it
+// is at 100% or refused. An Extra usage window is not one: used up, it
+// only ends the paid overage. Pure.
+func (w Window) Plan() bool { return w.Kind == WindowPlan }
 
 // WindowRejected is the Window.Status of a window that refuses requests
 // now (Claude's "rejected").
@@ -161,12 +171,16 @@ type Usage struct {
 	Raw Raw
 }
 
-// MaxPercent is the highest percent across windows (any window at 100%
-// blocks the account); 0 for no windows. Pure.
+// MaxPercent is the highest percent across the plan windows (any plan
+// window at 100% blocks the account); 0 for no plan window. Extra usage
+// (Window.Kind WindowExtra) is not counted: used up, it ends only the
+// paid overage, and the plan windows still answer. Pure.
 func (u Usage) MaxPercent() float64 {
 	highest := 0.0
 	for _, w := range u.Windows {
-		highest = max(highest, w.Percent)
+		if w.Plan() {
+			highest = max(highest, w.Percent)
+		}
 	}
 	return highest
 }

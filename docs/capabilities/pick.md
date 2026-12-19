@@ -47,7 +47,7 @@ func liveCandidates(ctx context.Context, agents []agentio.Agent) ([]pick.Candida
 
 ## Step 2 — Choose and explain
 
-[`pick.Best(cands)`](ds:block?id=pick-best-8t8m6qaj) skips a candidate with a usage error or per-token billing (the error is the reason when both apply), scores the rest with the policy ([`MaxPercent`](ds:block?id=pick-maxpercent-score-vrqt3y7v) by default), and returns a `pick.Result`: `Chosen` (the lowest score; the first in your order on a tie), `Others` (best first, ties in your order) and `Skipped` (your order). Each [`pick.Skip`](ds:block?id=pick-skip-6g3huthr) has a typed `Reason` (`SkipUsageError`, `SkipPerToken`, `SkipPolicy`) and the `Err` behind it. When nothing is eligible, the error matches `pick.ErrNoCandidate` and lists every reason.
+[`pick.Best(cands)`](ds:block?id=pick-best-8t8m6qaj) skips a candidate with a usage error or per-token billing (the error is the reason when both apply), scores the rest with the policy ([`MaxPercent`](ds:block?id=pick-maxpercent-score-vrqt3y7v) by default: the highest plan window, so Extra usage never counts), and returns a `pick.Result`: `Chosen` (the lowest score; the first in your order on a tie), `Others` (best first, ties in your order) and `Skipped` (your order). Each [`pick.Skip`](ds:block?id=pick-skip-6g3huthr) has a typed `Reason` (`SkipUsageError`, `SkipPerToken`, `SkipPolicy`) and the `Err` behind it. When nothing is eligible, the error matches `pick.ErrNoCandidate` and lists every reason.
 
 [`Result.Explain()`](ds:block?id=pick-result-explain-8z8jycgs) is one line for a log or a status bar: `auto → work (max 9%) over personal (max 77%)`. When the candidates come from several agents, homes are named `claude:work`, `codex:personal`.
 
