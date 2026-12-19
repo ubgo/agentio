@@ -1,0 +1,9 @@
+func (u Usage) MaxPercent() float64 {
+	highest := 0.0
+	for _, w := range u.Windows {
+		if w.Plan() {
+			highest = max(highest, w.Percent)
+		}
+	}
+	return highest
+}

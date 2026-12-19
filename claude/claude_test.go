@@ -250,6 +250,11 @@ func TestUsageAndProfileHTTP(t *testing.T) {
 	if !strings.HasPrefix(gotAuth, "Bearer sk-ant-oat01.FIXTURE") || len(u.Windows) != 2 || !u.Extra.IsEnabled || u.Source != agentio.UsageServer {
 		t.Fatalf("usage %+v", u)
 	}
+	// The extra_usage block is the Extra usage window: marked WindowExtra,
+	// so MaxPercent is the session's 42%, not more.
+	if x := u.Windows[1]; x.Label != labelExtraUsage || x.VendorKind != vendorKindExtra || x.Kind != agentio.WindowExtra || x.Plan() || !u.Windows[0].Plan() || u.MaxPercent() != 42 {
+		t.Fatalf("extra window %+v, max %v", u.Windows, u.MaxPercent())
+	}
 	s, err := a.Subscription(context.Background(), a.DefaultHome())
 	if err != nil || s.Plan != "Max (20x)" || s.Status != "active" {
 		t.Fatalf("sub %+v %v", s, err)

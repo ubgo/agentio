@@ -74,6 +74,7 @@ The closed sets, with their wire names in declaration order:
 | [`UsageSource`](ds:block?id=usagesourcenames-hagrpw52) | `unknown`, `server`, `cache`, `transcript`, `probe` |
 | [`WarningKind`](ds:block?id=warningkindnames-a4xj32ut) | `untested-version`, `version-unknown`, `type-changed`, `old-key-name`, `unknown-record`, `unreadable`, `unknown-key` |
 | [`WindowClass`](ds:block?id=windowclassnames-757ahrk7) | `unknown`, `short`, `day`, `week`, `month` |
+| [`WindowKind`](ds:block?id=windowkindnames-p4r9tz6c) | `plan`, `extra` |
 
 The open sets, each with `XValues()` listing the names the library knows and `IsKnown()`:
 

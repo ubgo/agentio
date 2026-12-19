@@ -779,6 +779,8 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), whi
 <!-- ds:def id=warnings-has-e3uyt56b file=warning.go pick=symbol:Warnings.Has owner=@khanakia -->
 <!-- ds:def id=window-class-sgsfcuv5 file=capability.go pick=symbol:Window.Class owner=@khanakia -->
 <!-- ds:def id=windowclassnames-757ahrk7 file=enums.go pick=symbol:windowClassNames owner=@khanakia -->
+<!-- ds:def id=windowkindnames-p4r9tz6c file=enums.go pick=symbol:windowKindNames owner=@khanakia -->
+<!-- ds:def id=window-plan-m3x8vq2k file=capability.go pick=symbol:Window.Plan owner=@khanakia -->
 
 <!-- ds:def id=host-getenv-qyjtfrc3 file=host.go pick=symbol:Host.Getenv owner=@khanakia -->
 <!-- ds:def id=host-lookpath-4k46e3ag file=osrules.go pick=symbol:Host.LookPath owner=@khanakia -->

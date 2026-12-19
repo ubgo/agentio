@@ -200,6 +200,44 @@ func ParseWindowClass(s string) (WindowClass, bool) {
 	return enumParse[WindowClass](s, windowClassNames())
 }
 
+// WindowKind says what a usage window limits: the plan itself, or spending beyond the plan. Only a plan window stops the agent when it is used up, so callers that judge headroom (Usage.MaxPercent, pick) count plan windows only. Stored on Window.Kind; the zero value is WindowPlan, so a window built without it stays a plan window.
+type WindowKind uint8
+
+// WindowKind values. Order is the wire order of names; append only.
+const (
+	// WindowPlan: a limit of the plan (Claude's 5-hour session, weekly all-models and per-model windows; Codex's primary and secondary windows). At 100% or refused the agent stops answering.
+	WindowPlan WindowKind = iota
+	// WindowExtra: pay-as-you-go spending beyond the plan (Claude's Extra usage, from the usage endpoint's extra_usage or the probe's overage headers). At 100% or refused only the paid overage stops; the plan windows still answer.
+	WindowExtra
+)
+
+// windowKindKind labels WindowKind in errors.
+const windowKindKind = "window kind"
+
+// windowKindNames is the wire spelling of each WindowKind, indexed by value. Pure.
+func windowKindNames() []string {
+	return []string{"plan", "extra"}
+}
+
+// String returns the wire spelling. Pure.
+func (v WindowKind) String() string { return enumString(v, windowKindKind, windowKindNames()) }
+
+// MarshalText encodes the wire spelling, so JSON and YAML carry names, not numbers. Pure.
+func (v WindowKind) MarshalText() ([]byte, error) { return []byte(v.String()), nil }
+
+// UnmarshalText parses the wire spelling; an unknown name is an error (closed set). Pure.
+func (v *WindowKind) UnmarshalText(b []byte) error {
+	return enumUnmarshal(v, b, windowKindKind, windowKindNames())
+}
+
+// WindowKindValues lists every WindowKind in order: the canonical iteration list. Pure.
+func WindowKindValues() []WindowKind { return enumValues[WindowKind](windowKindNames()) }
+
+// ParseWindowKind parses a wire spelling. Pure.
+func ParseWindowKind(s string) (WindowKind, bool) {
+	return enumParse[WindowKind](s, windowKindNames())
+}
+
 // Autonomy is the neutral permission level of a launch (SPEC §5.4). A level with no exact vendor mode is refused, never mapped to a more permissive one; AutonomyFull needs Target.AllowDangerous.
 type Autonomy uint8
 

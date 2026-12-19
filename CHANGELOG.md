@@ -4,6 +4,19 @@ All notable changes to agentio are recorded in this file. The format follows [Ke
 
 ## [Unreleased]
 
+Patch release of the root module `v0.1.3` and `claude/v0.1.5` (requires root `v0.1.3`), then `builtin/v0.1.4` (requires `claude/v0.1.5`). The other modules are unchanged and keep their tags.
+
+Why: a Claude account whose Extra usage (pay-as-you-go spending beyond the plan) was used up looked full to every caller that judged headroom, although its 5-hour and weekly windows were nearly empty and the agent still answered. The probe returned the spent overage as an unnamed `overage` window at 100% and `rejected`, `Usage.MaxPercent` and `pick.MaxPercent` counted it like a plan limit, and a login pool built on them skipped a healthy account. Callers had to recognise the window by its raw name themselves. Now every window says whether it is a plan limit, and the headroom helpers count plan windows only.
+
+### Added
+
+- `agentio.WindowKind` (`plan`, `extra`), `Window.Kind` and `Window.Plan()` (module root): what a usage window limits. `WindowPlan` is the zero value, so every window built without the field (Codex, Gemini, older callers) stays a plan window; `WindowExtra` marks pay-as-you-go spending beyond the plan, which never stops the agent when it is used up. Listed in [Enums](docs/core/enums.md) and [Usage and subscription](docs/capabilities/usage.md#step-2--read-live-usage).
+
+### Changed
+
+- `Usage.MaxPercent` and the default `pick.MaxPercent` policy (module root) count plan windows only: Extra usage at 100% no longer makes an account score as full or be passed over by `pick.Best`. A usage with no plan window scores 0.
+- The token probe (module `claude`): `ParseProbeHeaders` labels the `overage` window `Extra usage`, with `VendorKind` `extra_usage` and `Kind` `WindowExtra`, the same as the usage endpoint's window; `ParseUsage` marks its `extra_usage` window `WindowExtra` too. An answer without any plan window (none, or only Extra usage) is `ErrProbeHeaders`, since it says nothing about the plan and would otherwise read as 0% used.
+
 ## [0.1.4] - 2026-11-21
 
 Patch release of `claude/v0.1.4` and `builtin/v0.1.3` (requires `claude/v0.1.4`). The other modules are unchanged and keep their tags.

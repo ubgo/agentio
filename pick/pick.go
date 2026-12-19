@@ -11,8 +11,10 @@
 // over homes never spends quota by accident.
 //
 // The default policy, MaxPercent, ports agx's auto-pick: a home's score is
-// the highest percent across its windows, because any single window at its
-// cap blocks work; the lowest score wins; ties keep input order.
+// the highest percent across its plan windows, because any single plan
+// window at its cap blocks work (Extra usage, pay-as-you-go beyond the
+// plan, never does and is not counted); the lowest score wins; ties keep
+// input order.
 package pick
 
 import (
@@ -57,8 +59,9 @@ type Policy interface {
 }
 
 // MaxPercent is the default policy: the highest percent across the
-// candidate's windows (Usage.MaxPercent), because any window at its cap
-// blocks work. A candidate with no windows scores 0. It never skips.
+// candidate's plan windows (Usage.MaxPercent), because any plan window at
+// its cap blocks work; an Extra usage window (agentio.WindowExtra) is not
+// counted. A candidate with no plan window scores 0. It never skips.
 type MaxPercent struct{}
 
 // policyMaxName is MaxPercent's name.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,9 +15,22 @@ import (
 	"github.com/ubgo/agentio/agenttest"
 )
 
+// overageUsedUp is the overage (Extra usage) window of a real answer
+// whose Extra usage is spent: utilization 1.0, a reset and rejected.
+// Real answers send it whole, like every other window.
+func overageUsedUp() [3]string { return [3]string{"1.0", "1796500000", "rejected"} }
+
 // probeHeaders builds a probe answer's headers: name → utilization,
-// reset, status.
+// reset, status. Without an "overage" entry the answer carries the
+// spent Extra usage window (overageUsedUp), as real answers do.
 func probeHeaders(windows map[string][3]string, claim string) http.Header {
+	if _, ok := windows[probeIDOverage]; !ok {
+		windows = maps.Clone(windows)
+		if windows == nil {
+			windows = map[string][3]string{}
+		}
+		windows[probeIDOverage] = overageUsedUp()
+	}
 	h := http.Header{}
 	for id, v := range windows {
 		if v[0] != "" {
@@ -34,14 +48,14 @@ func probeHeaders(windows map[string][3]string, claim string) http.Header {
 	}
 	h.Set(hdrPrefix+"status", "allowed")
 	h.Set(hdrPrefix+"fallback-percentage", "0.5")
-	h.Set(hdrPrefix+"overage-status", "rejected")
 	return h
 }
 
 // TestParseProbeHeadersGeneric: every <window> becomes a window with its
 // id, length, scope, percent, reset, status and binding, in a stable
-// order (5h, 7d, then by name); the overall status, fallback and overage
-// headers are not windows; an unknown future window is kept.
+// order (5h, 7d, then by name); the overall status and fallback headers
+// are not windows; an unknown future window is kept; the overage window
+// is Extra usage (WindowExtra), every other one a plan window.
 func TestParseProbeHeadersGeneric(t *testing.T) {
 	h := probeHeaders(map[string][3]string{
 		"5h":     {"0.12", "1794700000", "allowed"},
@@ -58,11 +72,13 @@ func TestParseProbeHeadersGeneric(t *testing.T) {
 		length                  time.Duration
 		percent                 float64
 		binding                 bool
+		wkind                   agentio.WindowKind
 	}{
-		{"5h", "", kindSession, "allowed", sessionLength, 12, false},
-		{"7d", "", kindWeeklyAll, "allowed_warning", weeklyLength, 40, false},
-		{"30d_zz", "zz", "30d_zz", "", 30 * 24 * time.Hour, 5, false},
-		{"7d_oi", "oi", kindWeeklyScoped, agentio.WindowRejected, weeklyLength, 80, true},
+		{"5h", "", kindSession, "allowed", sessionLength, 12, false, agentio.WindowPlan},
+		{"7d", "", kindWeeklyAll, "allowed_warning", weeklyLength, 40, false, agentio.WindowPlan},
+		{"30d_zz", "zz", "30d_zz", "", 30 * 24 * time.Hour, 5, false, agentio.WindowPlan},
+		{"7d_oi", "oi", kindWeeklyScoped, agentio.WindowRejected, weeklyLength, 80, true, agentio.WindowPlan},
+		{probeIDOverage, "", vendorKindExtra, agentio.WindowRejected, 0, 100, false, agentio.WindowExtra},
 	}
 	if len(u.Windows) != len(want) {
 		t.Fatalf("windows %+v", u.Windows)
@@ -70,17 +86,24 @@ func TestParseProbeHeadersGeneric(t *testing.T) {
 	for i, w := range want {
 		g := u.Windows[i]
 		if g.ID != w.id || g.Scope != w.scope || g.VendorKind != w.kind || g.Status != w.status || g.Length != w.length ||
-			g.Percent != w.percent || g.Binding != w.binding || g.ResetsAt == nil {
+			g.Percent != w.percent || g.Binding != w.binding || g.ResetsAt == nil || g.Kind != w.wkind || g.Plan() != (w.wkind == agentio.WindowPlan) {
 			t.Errorf("window %d: %+v, want %+v", i, g, w)
 		}
 	}
-	if u.Windows[3].Label != "Scoped (oi)" || u.Windows[0].Label != labelSession {
-		t.Errorf("labels %q %q", u.Windows[3].Label, u.Windows[0].Label)
+	if u.Windows[3].Label != "Scoped (oi)" || u.Windows[0].Label != labelSession || u.Windows[4].Label != labelExtraUsage {
+		t.Errorf("labels %q %q %q", u.Windows[3].Label, u.Windows[0].Label, u.Windows[4].Label)
+	}
+	// Extra usage spent (100%, rejected) does not count: the highest plan
+	// window is the per-model 80%.
+	if m := u.MaxPercent(); m != 80 {
+		t.Errorf("MaxPercent %v, want 80 (plan windows only)", m)
 	}
 }
 
 // TestParseProbeHeadersBroken: a broken 5h or 7d still fails the probe;
-// a broken unknown window is skipped; no window is ErrProbeHeaders.
+// a broken unknown or overage window is skipped (an overage status
+// without utilization and reset, as when Extra usage is off, is no
+// window); no plan window (none, or only Extra usage) is ErrProbeHeaders.
 func TestParseProbeHeadersBroken(t *testing.T) {
 	for name, c := range map[string]struct {
 		windows map[string][3]string
@@ -89,11 +112,14 @@ func TestParseProbeHeadersBroken(t *testing.T) {
 	}{
 		"7d without reset":           {map[string][3]string{"7d": {"0.4", "", ""}}, false, 0},
 		"5h not a number":            {map[string][3]string{"5h": {"x", "1794700000", ""}, "7d": {"0.4", "1795000000", ""}}, false, 0},
-		"unknown without reset":      {map[string][3]string{"7d": {"0.4", "1795000000", ""}, "7d_oi": {"0.8", "", ""}}, true, 1},
-		"unknown bad number":         {map[string][3]string{"7d": {"0.4", "1795000000", ""}, "7d_oi": {"NaN", "1795000000", ""}}, true, 1},
-		"unknown bad reset":          {map[string][3]string{"7d": {"0.4", "1795000000", ""}, "7d_oi": {"0.1", "-4", ""}}, true, 1},
-		"only an unknown window":     {map[string][3]string{"7d_oi": {"0.8", "1795000000", ""}}, true, 1},
+		"unknown without reset":      {map[string][3]string{"7d": {"0.4", "1795000000", ""}, "7d_oi": {"0.8", "", ""}}, true, 2},
+		"unknown bad number":         {map[string][3]string{"7d": {"0.4", "1795000000", ""}, "7d_oi": {"NaN", "1795000000", ""}}, true, 2},
+		"unknown bad reset":          {map[string][3]string{"7d": {"0.4", "1795000000", ""}, "7d_oi": {"0.1", "-4", ""}}, true, 2},
+		"only an unknown window":     {map[string][3]string{"7d_oi": {"0.8", "1795000000", ""}}, true, 2},
 		"nothing but overall status": {map[string][3]string{}, false, 0},
+		"only Extra usage":           {map[string][3]string{probeIDOverage: overageUsedUp()}, false, 0},
+		"overage status only":        {map[string][3]string{"7d": {"0.4", "1795000000", ""}, probeIDOverage: {"", "", "rejected"}}, true, 1},
+		"overage bad number":         {map[string][3]string{"7d": {"0.4", "1795000000", ""}, probeIDOverage: {"x", "1796500000", "rejected"}}, true, 1},
 	} {
 		u, err := ParseProbeHeaders(probeHeaders(c.windows, ""))
 		if (err == nil) != c.ok || (err != nil && !errors.Is(err, ErrProbeHeaders)) || len(u.Windows) != c.n {
@@ -152,7 +178,7 @@ func TestTokenUsageModel(t *testing.T) {
 	a = a.WithBaseURL(srv.URL)
 	var mp agentio.ModelTokenProber = a.Neutral().(neutral)
 	u, err := mp.TokenUsageModel(context.Background(), cred, "fable")
-	if err != nil || sent.Model != "claude-fable-5-2" || sent.System != probeSystem || len(u.Windows) != 3 || u.Windows[2].ID != "7d_oi" {
+	if err != nil || sent.Model != "claude-fable-5-2" || sent.System != probeSystem || len(u.Windows) != 4 || u.Windows[2].ID != "7d_oi" || u.Windows[3].Kind != agentio.WindowExtra {
 		t.Fatalf("fable probe: model %q, %+v %v", sent.Model, u.Windows, err)
 	}
 	status = http.StatusTooManyRequests

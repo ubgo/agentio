@@ -88,7 +88,8 @@ The neutral `agentio.Usage` carries:
 
 - `Windows []Window`: each with `Length` (a `time.Duration`, 0 when the vendor does not say), `Scope` (a model or surface, "" for all usage), `Label`, `Percent`, `ResetsAt` (nil for no scheduled reset) and `VendorKind` (the raw kind, such as `five_hour`).
 - `Window.Class()`: a `WindowClass` derived from `Length` (`short` under a day, `day`, `week`, `month`, `unknown` for 0).
-- `MaxPercent()`: the highest percent across windows; any window at 100% blocks the account.
+- [`Window.Kind`](ds:block?id=window-plan-m3x8vq2k): a `WindowKind`, `plan` (the zero value: the plan's own limit, such as the 5-hour session, the week or a per-model week) or `extra` (pay-as-you-go spending beyond the plan, Claude's Extra usage). `Window.Plan()` reports a plan window. Only a plan window stops the agent when it is used up; Extra usage at 100% or `rejected` only ends the paid overage.
+- [`MaxPercent()`](ds:block?id=usage-maxpercent-b8fwrpb4): the highest percent across the plan windows; any plan window at 100% blocks the account. Extra usage is not counted, so a spent Extra usage window never makes a healthy account look full.
 - `Billing`: `subscription`, `per-token` or `unknown`. `per-token` means there are no windows at all: an answer, not a failure.
 - `Source`: `server`, `cache`, `transcript` or `probe`. `Raw` keeps the vendor body for vendor decoders such as `claude.ExtraUsageOf`.
 
@@ -154,6 +155,7 @@ The fixture's Codex login is expired, so live usage is refused locally; the Code
 - **`found == false` is not an error.** A home that never fetched usage (the Claude work home here) has nothing cached.
 - **Point both vendors at a test server with `WithBaseURL`.** `claude.Agent.WithBaseURL` and `codex.Agent.WithBaseURL` replace the API origin (`codex.DefaultBaseURL` is `https://chatgpt.com/backend-api`), so a test passes an `httptest` server's client as `Host.HTTP` and its URL as the base, with no custom transport; `examples/usage` does this for both.
 - **Window labels come from the vendor.** Labels like `Fable` or `7d` are whatever the vendor sent; group by `Class()` or `Length`, not by label.
+- **Judge headroom on plan windows.** When you aggregate windows yourself (the highest percent, "is any window full"), skip windows whose `Plan()` is false, as `MaxPercent` and `pick` do; otherwise a spent Extra usage window takes an account with free plan windows out of use.
 
 ## Related
 

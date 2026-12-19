@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -185,7 +186,7 @@ func ParseUsage(body []byte) (Usage, error) {
 		}
 		u.Extra = extra
 		if extra.IsEnabled && extra.Utilization != nil {
-			u.Windows = append(u.Windows, agentio.Window{Label: labelExtraUsage, Percent: *extra.Utilization, VendorKind: vendorKindExtra})
+			u.Windows = append(u.Windows, agentio.Window{Label: labelExtraUsage, Percent: *extra.Utilization, VendorKind: vendorKindExtra, Kind: agentio.WindowExtra})
 		}
 	}
 	return u, nil
@@ -290,13 +291,16 @@ func ParseProfile(body []byte) (agentio.Subscription, error) {
 // unit (5h, 7d), plus _<scope> for a window that applies to one model
 // only (7d_oi, seen when the probe asks with Fable 5.2).
 const (
-	hdrPrefix          = "anthropic-ratelimit-unified-"
-	hdrUtilization     = "-utilization"
-	hdrReset           = "-reset"
-	hdrStatus          = "-status"
-	hdrRepresentative  = hdrPrefix + "representative-claim"
-	probeInfix5h       = "5h"
-	probeInfix7d       = "7d"
+	hdrPrefix         = "anthropic-ratelimit-unified-"
+	hdrUtilization    = "-utilization"
+	hdrReset          = "-reset"
+	hdrStatus         = "-status"
+	hdrRepresentative = hdrPrefix + "representative-claim"
+	probeInfix5h      = "5h"
+	probeInfix7d      = "7d"
+	// probeIDOverage is the header window of Extra usage
+	// (anthropic-ratelimit-unified-overage-utilization/-reset/-status).
+	probeIDOverage     = "overage"
 	percentPerFraction = 100
 	// scopeSep separates a window's length from its scope (7d_oi).
 	scopeSep = "_"
@@ -390,9 +394,13 @@ func probeWindowIDs(h http.Header) []string {
 // the neutral usage: one window per <window> name, known or not (5h,
 // 7d, a per-model 7d_oi, any future one), each with its ID, length,
 // scope, percent, reset, Status and Binding (the representative-claim).
+// The overage window is Extra usage: labelled "Extra usage" with vendor
+// kind extra_usage like the usage endpoint's, and Kind
+// agentio.WindowExtra, so it never counts as a plan limit.
 // The 5h and 7d windows must come whole; an unknown window that lacks
 // its utilization or reset is skipped rather than failing the probe. No
-// window at all is ErrProbeHeaders. cost: Pure.
+// plan window at all (none, or only Extra usage) is ErrProbeHeaders.
+// cost: Pure.
 func ParseProbeHeaders(h http.Header) (agentio.Usage, error) {
 	claim := strings.ToLower(strings.TrimSpace(h.Get(hdrRepresentative)))
 	u := agentio.Usage{Agent: ID, Billing: agentio.BillingSubscription, Source: agentio.UsageProbe}
@@ -423,7 +431,9 @@ func ParseProbeHeaders(h http.Header) (agentio.Usage, error) {
 		reset := time.Unix(secs, 0).UTC()
 		u.Windows = append(u.Windows, probeWindow(id, util*percentPerFraction, &reset, h.Get(base+hdrStatus), claim))
 	}
-	if len(u.Windows) == 0 {
+	// Extra usage alone says nothing about the plan: an answer without a
+	// plan window would read as 0% used, so it fails like no window.
+	if !slices.ContainsFunc(u.Windows, agentio.Window.Plan) {
 		return agentio.Usage{}, fmt.Errorf("%w: %s missing", ErrProbeHeaders, strings.Join([]string{hdrPrefix + probeInfix5h + hdrUtilization, hdrPrefix + probeInfix7d + hdrUtilization}, ", "))
 	}
 	return u, nil
@@ -442,6 +452,11 @@ func probeWindow(id string, percent float64, reset *time.Time, status, claim str
 		w.VendorKind, w.Label = kindSession, labelSession
 	case id == probeInfix7d:
 		w.VendorKind, w.Label = kindWeeklyAll, labelWeeklyAll
+	case id == probeIDOverage:
+		// Extra usage: the same label and vendor kind as the usage
+		// endpoint's extra_usage window, marked as spending beyond the
+		// plan so it never counts as a plan limit.
+		w.VendorKind, w.Label, w.Kind = vendorKindExtra, labelExtraUsage, agentio.WindowExtra
 	case scope != "" && length == weeklyLength:
 		w.VendorKind, w.Label = kindWeeklyScoped, labelScopedFallbk+" ("+scope+")"
 	default:
