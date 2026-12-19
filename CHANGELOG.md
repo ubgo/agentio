@@ -4,6 +4,8 @@ All notable changes to agentio are recorded in this file. The format follows [Ke
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-19
+
 Patch release of the root module `v0.1.3` and `claude/v0.1.5` (requires root `v0.1.3`), then `builtin/v0.1.4` (requires `claude/v0.1.5`). The other modules are unchanged and keep their tags.
 
 Why: a Claude account whose Extra usage (pay-as-you-go spending beyond the plan) was used up looked full to every caller that judged headroom, although its 5-hour and weekly windows were nearly empty and the agent still answered. The probe returned the spent overage as an unnamed `overage` window at 100% and `rejected`, `Usage.MaxPercent` and `pick.MaxPercent` counted it like a plan limit, and a login pool built on them skipped a healthy account. Callers had to recognise the window by its raw name themselves. Now every window says whether it is a plan limit, and the headroom helpers count plan windows only.
@@ -179,7 +181,8 @@ First release of every module: `github.com/ubgo/agentio` (`v0.1.0`), `claude/v0.
 - A docs checker (`internal/docscheck`, run by `task docs:check`) that fails on broken links and anchors, hard-wrapped Markdown, local paths, attribution lines, and snippets that differ from the example source they are copied from; `task docs:snippets` rewrites snippet blocks from source.
 - Repository files: README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, LICENSE, issue and pull request templates, and `llms.txt`.
 
-[Unreleased]: https://github.com/ubgo/agentio/compare/claude/v0.1.2...HEAD
+[Unreleased]: https://github.com/ubgo/agentio/compare/claude/v0.1.5...HEAD
+[0.1.5]: https://github.com/ubgo/agentio/compare/claude/v0.1.4...claude/v0.1.5
 [0.1.2]: https://github.com/ubgo/agentio/compare/claude/v0.1.1...claude/v0.1.2
 [0.1.1]: https://github.com/ubgo/agentio/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ubgo/agentio/releases/tag/v0.1.0
